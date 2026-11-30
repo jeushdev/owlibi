@@ -87,20 +87,12 @@ class RoutingBoundaryIT {
         assertEquals(current.get("expiresAtUtc"),tree(leader.send("GET","/auth/sessions/current",null)).get("expiresAtUtc"));
         assertTrue(epoch.equals(leader.epoch));assertTrue(cookie.equals(leader.sessionCookie()));
     }
-    @Test void routing_04PrototypeStyleExceptionNeverWeakensWorkingAppOrApi() throws Exception {
+    @Test void routing_04ContentSecurityPolicyStaysStrictOnAppAndApi() throws Exception {
         for(String path:List.of("/","/styles.css","/api/v1/health","/api/v1/auth/sessions/current")) {
             var response=leader.client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(leader.origin+path)).build(),java.net.http.HttpResponse.BodyHandlers.ofString());
             assertEquals(200,response.statusCode());String policy=response.headers().firstValue("content-security-policy").orElseThrow();
             assertTrue(policy.contains("style-src 'self';"));assertFalse(policy.contains("unsafe-inline"));assertFalse(policy.contains("unsafe-eval"));
         }
-        for(String path:List.of("/mockup/","/mockup/index.html","/mockup/mockup.css","/mockup/mockup.js")) {
-            var response=anonymous.client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(anonymous.origin+path)).build(),java.net.http.HttpResponse.BodyHandlers.ofString());
-            assertEquals(200,response.statusCode());String policy=response.headers().firstValue("content-security-policy").orElseThrow();
-            assertTrue(policy.contains("script-src 'self';"));assertTrue(policy.contains("style-src 'self' 'unsafe-inline';"));
-            if(path.endsWith("/") || path.endsWith(".html")) assertTrue(response.body().contains("design prototype · fictional data"));
-        }
-        var outside=anonymous.client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(anonymous.origin+"/mockup-other")).build(),java.net.http.HttpResponse.BodyHandlers.ofString());
-        assertEquals(401,outside.statusCode());assertFalse(outside.headers().firstValue("content-security-policy").orElseThrow().contains("unsafe-inline"));
     }
 
 }

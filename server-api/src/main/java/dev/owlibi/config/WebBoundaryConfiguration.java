@@ -134,7 +134,7 @@ public class WebBoundaryConfiguration {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/", "/index.html", "/main.js", "/styles.css", "/api.js", "/session.js", "/model.js", "/ui.js",
-                    "/brand-logo.png", "/mockup", "/mockup/", "/mockup/**",
+                    "/brand-logo.png",
                     "/api/v1/health", "/api/v1/auth/accounts", "/api/v1/auth/sessions"
                 ).permitAll()
                 .requestMatchers("/api/v1/**").authenticated()
@@ -152,16 +152,11 @@ public class WebBoundaryConfiguration {
                         ? new ApiFailure(403, "CSRF_INVALID", "Request verification failed")
                         : new ApiFailure(403, "FORBIDDEN", "Action unavailable")
                 )))
-            .headers(headers -> headers.addHeaderWriter((request, response) -> {
-                String path = request.getServletPath();
-                boolean prototype = path.equals("/mockup") || path.startsWith("/mockup/");
-                response.setHeader(
-                    "Content-Security-Policy",
-                    "default-src 'self'; script-src 'self'; style-src 'self'"
-                        + (prototype ? " 'unsafe-inline'" : "")
-                        + "; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-                );
-            }))
+            .headers(headers -> headers.addHeaderWriter((request, response) -> response.setHeader(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                    + "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            )))
             .build();
     }
 }
