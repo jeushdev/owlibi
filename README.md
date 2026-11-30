@@ -18,6 +18,12 @@ When a professor asks who did what, the answer can be scattered across a group c
 Accept the task → Start work → Submit for review → Leader approves → Points count
 ```
 
+### 🎬 Demo Video
+
+A 90-second walkthrough of Owlibi, from setting up a project to exporting the professor report.
+
+https://github.com/user-attachments/assets/21bd2a44-910a-4f05-ba14-f41f89d8670d
+
 ### Problem and Objectives
 
 **The problem.** In most student group projects, tasks are handed out in a group chat. Nobody records who agreed to what, work gets called "done" without anyone checking it, and when the deadline comes the team argues over who contributed. The professor only sees the final output and has no fair way to tell the members' shares apart.
