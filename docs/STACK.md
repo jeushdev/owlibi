@@ -18,7 +18,7 @@ Summary of the tools this repository uses and why. Versions come from the POM fi
 | Tests | JUnit and Spring Boot test (Boot BOM), Testcontainers PostgreSQL (needs Docker), Node's built-in `node:test` | Integration tests run against a real database. |
 | Hosting | One Render Free Docker web service for site and API, Supabase Free PostgreSQL | ₱0 budget. See the [deployment guide](DEPLOY_RENDER_SUPABASE.md). |
 
-`web-client/package.json` still declares a Playwright dev dependency and a `test:browser` script, but this repository has no browser test folder and no `npm install` step, so browser tests are not part of the current checks.
+This repository has no browser tests; the web checks are the Node unit tests.
 
 Not used: Swing, a native installer, React or Next.js, a Node business backend, browser-to-database access, custom cryptography, native mobile apps, offline writes, Google API integration and WebSockets.
 
