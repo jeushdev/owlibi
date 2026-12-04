@@ -52,64 +52,31 @@ https://github.com/user-attachments/assets/21bd2a44-910a-4f05-ba14-f41f89d8670d
 
 ### 🦉 Why Object-Oriented Programming
 
-- **The problem is made of things with rules.** Projects, members, tasks, agreements, and reports each have their own data and their own rules. Objects let each concept keep its data and rules together instead of spreading checks across the whole program.
-- **The rules must not be bypassed.** Because task changes are encapsulated in `TaskService`, the browser cannot skip review or approve its own work. Every request goes through the same checks.
-- **Similar jobs share one skeleton.** Every move a task can make (start, submit, approve, return, reopen, cancel) extends one abstract class, `TaskTransition`. Every sheet of the Excel report extends another, `ReportSheet`. Each subclass supplies only what makes it different, which replaces long `switch` and `if` chains with inheritance and polymorphism.
-- **Fixed sets of values are types, not strings.** Task statuses, member roles, and due-date states are enums (`TaskStatus`, `ProjectRole`, `DueState`) that carry their own behaviour, so a typo is a compile error instead of a hidden bug.
-- **Changes stay local.** The report layout, the project templates, and the database code each live behind their own class, so one can change without breaking the others.
-
-The problem analysis, use cases, and the design decisions we made (with the options we turned down) are in [docs/DESIGN.md](docs/DESIGN.md).
+A task moves from agreement to review and approval. Java classes keep the rules for changing a task in one place and let different actions share the same status-checking code. [Design notes](docs/DESIGN.md)
 
 ### 💡 Abstraction
 
-`TaskTransition` is an **abstract class** we wrote for the task workflow. It holds what every move between statuses has in common (an action name, the statuses it can start from, and the status it leads to). It also declares three `abstract` methods that each move must answer: `openToAssignees()`, `requiresReason()`, and `requiresAcceptance()`. `TaskService` only works with the abstract type, so it never needs to know which of the six moves it is handling. [TaskTransition.java](server-api/src/main/java/dev/owlibi/tasks/TaskTransition.java#L22-L65)
-
-The Excel report uses abstraction twice. `ReportSection` is an **interface**: the contract "a part of the report that has a label and can write itself". `ReportWorkbook` keeps a `List<ReportSection>` and never sees Apache POI cells, styles, or sheet layouts. `ReportSheet` is the **abstract class** that implements it and declares the two `abstract` hooks every sheet must fill in, `subtitle()` and `writeRows()`. [ReportSection.java](server-api/src/main/java/dev/owlibi/reports/ReportSection.java) · [ReportSheet.java](server-api/src/main/java/dev/owlibi/reports/ReportSheet.java#L29-L100)
+Click **Accept current assignment and points**. That one button lets a member accept the task while `TaskService.accept()` checks their assignment, checks that the agreement is current, and saves the acceptance. [TaskService.java](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L293-L322)
 
 ### 💊 Encapsulation
 
-`TaskService` keeps its collaborators in `private final` fields and the database shape of tasks and assignments in `private record`s (`Stored`, `Assigned`) that no other class can see. Other classes can change a task only through public methods such as `accept()` and `transition()`. Inside, `transition()` runs one private check per business rule, in order: `requireAllowedToRequest`, `requireCurrentVersion`, then `requireEveryoneAccepted`. It then saves the new status and its activity entry in one transaction. Because the rules live behind these methods, no controller can move a task to Done without passing them. [TaskService.java](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L334-L376)
-
-`TaskTransition` and `ReportSheet` protect their own data the same way. Their fields are `private final`, and their key methods (`next()`, `write()`) are `final`, so no subclass can change the shared logic. Enums such as `TaskStatus` keep their `label` private behind a getter, and immutable `record`s such as [`Cursor`](server-api/src/main/java/dev/owlibi/web/Cursor.java) and [`ApiError`](server-api/src/main/java/dev/owlibi/web/ApiError.java) cannot change after they are created. Input is validated on the server by [`Fields`](server-api/src/main/java/dev/owlibi/web/Fields.java) before any object is built.
+Each assignee can accept for themselves, and only the project leader can approve a task. `TaskService` keeps its internal task and assignment records private. Its public methods check who is making the request before they save a change. [TaskService.java](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L65-L75) · [Task update checks](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L334-L366)
 
 ### 🧬 Inheritance
 
-We wrote two class hierarchies. Six classes extend `TaskTransition`, one for each move a task can make:
-
-```java
-abstract sealed class TaskTransition ...
-final class Start        extends TaskTransition  // To do → In progress   (assignees may request it)
-final class SubmitReview extends TaskTransition  // In progress → Review  (assignees may request it)
-final class Approve      extends TaskTransition  // Review → Done         (leader only)
-final class Return       extends TaskTransition  // Review → In progress  (leader, reason required)
-final class Reopen       extends TaskTransition  // Done → In progress    (leader, reason required)
-final class Cancel       extends TaskTransition  // not Done → Cancelled  (leader, reason required)
-```
-
-Six more extend `ReportSheet`, one for each tab of the professor report: `ProjectSummarySheet`, `MemberContributionsSheet`, `TaskDetailsSheet`, `WorkloadSheet`, `ActivityHistorySheet`, and `ProjectRulesSheet`. Each one passes its own column widths to the parent constructor and inherits the title band, headers, alternating row colours, and row limit.
-
-Both parents are `sealed`, so these are the only subclasses Java allows. [TaskTransition.java](server-api/src/main/java/dev/owlibi/tasks/TaskTransition.java#L68-L138) · [WorkloadSheet.java](server-api/src/main/java/dev/owlibi/reports/WorkloadSheet.java)
-
-We also inherit from library classes where that is what they are designed for. `SessionBoundaryFilter`, `SessionEpochFilter`, and `HostedOriginFilter` extend Spring's `OncePerRequestFilter`. [`ApiFailure`](server-api/src/main/java/dev/owlibi/web/ApiFailure.java) extends `RuntimeException`, so a broken rule can be thrown like any Java exception while still carrying an HTTP status and an error code.
+**Start task** moves a task from **To do** to **In progress**. **Request leader review** moves it from **In progress** to **Review**. Both action classes extend `TaskTransition` and inherit its `next()` method. Each action supplies its own starting and next statuses, and the inherited method checks whether the move is allowed. [TaskTransition.java](server-api/src/main/java/dev/owlibi/tasks/TaskTransition.java#L22-L92)
 
 ### 🎭 Polymorphism
 
-**Method overriding (runtime).** In `TaskService.transition()`, the variable `move` has the type `TaskTransition`. When the service calls `move.openToAssignees()`, `move.requiresAcceptance()`, or `move.firstStart(...)`, Java runs the version from the actual object at runtime. `Approve` answers that assignees may not request it, while `Start` answers that they may. `Start` is also the only class that overrides `firstStart()`, which records when work on the task first began. The other five inherit the default, which leaves that time unchanged. One method call gives six different behaviours, with no `switch` on action names. [TaskService.java](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L334-L356)
+Open a task in **Review** as the leader. **Return for changes** requires a reason and moves the task back to **In progress**. **Approve task** moves it to **Done** without asking for a reason. The service calls `requiresReason()` for both actions. Java runs the version for the selected action, so `Return` answers `true` and `Approve` answers `false`. [TaskService.java](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L334-L356) · [TaskTransition.java](server-api/src/main/java/dev/owlibi/tasks/TaskTransition.java#L95-L115)
 
-The report works the same way. `ReportWorkbook` loops over `List<ReportSection>` and calls `section.write(...)` on each. The inherited `final write()` is a **Template Method**: it always writes the title and headers, then calls `writeRows()`, and Java runs the version from that sheet's own class. [ReportWorkbook.java](server-api/src/main/java/dev/owlibi/reports/ReportWorkbook.java#L72-L75)
-
-**Method overloading (compile time).** `Fields` has two `text(...)` methods with the same name and different parameter lists. The five-argument version controls trimming and whether the field is required. The three-argument version is the common case for optional free text such as a task description. The compiler picks the right one from the arguments. [Fields.java](server-api/src/main/java/dev/owlibi/web/Fields.java#L41-L69) `ApiFailure` also has overloaded constructors.
-
-**Interfaces.** `ReportSheet` implements our own `ReportSection` interface. [`ReportWorkspace`](server-api/src/main/java/dev/owlibi/reports/ReportWorkspace.java) `implements AutoCloseable`, so `try (var workspace = new ReportWorkspace(...))` in `ReportController` deletes the report's temporary files automatically, the same way Java closes a file or a stream.
+**Excel export example.** As the leader, open **Completed points**, click **Export professor report (.xlsx)**, and open the workbook. The **Member contributions** tab shows each member’s completed points. The **Activity history** tab shows actions such as approvals and returns. Both sheets start with the same shared `write()` method, which calls `writeRows()`. Java runs each sheet’s own version of `writeRows()`, so the same call produces a different table. [Shared method](server-api/src/main/java/dev/owlibi/reports/ReportSheet.java#L71-L100) · [Member contributions](server-api/src/main/java/dev/owlibi/reports/MemberContributionsSheet.java#L20-L28) · [Activity history](server-api/src/main/java/dev/owlibi/reports/ActivityHistorySheet.java#L17-L24)
 
 ### 🏗️ Overall OOP Design
 
-- **One package per feature.** `projects`, `tasks`, `summaries`, `reports`, and `security` each follow controller → service → SQL, so every class has one job.
-- **Inheritance only for real "is-a" relationships.** Every `Approve` *is a* `TaskTransition`, and every `WorkloadSheet` *is a* `ReportSheet`. Elsewhere we use composition: services receive what they need through their constructors (`TaskService` gets a database template, a `Clock`, and a `SnapshotService`), and injecting the `Clock` lets tests control time.
-- **Interface, abstract class, or enum, each where it fits.** An interface (`ReportSection`) is a pure contract. An abstract class (`TaskTransition`, `ReportSheet`) adds shared fields and code. An enum (`TaskStatus`, `ProjectRole`, `DueState`) is a fixed set of values with behaviour.
-- **Open to extension.** A new kind of task move means one new `TaskTransition` subclass, and a new report tab means one new `ReportSheet` subclass, without editing the code that uses them.
-- **Data, not subclasses, where behaviour is the same.** Project templates differ only in their data, so they live in `catalogue.json` instead of one class per template.
-- **Separate shapes for separate layers.** API objects (`TaskDtos`, `SummaryDtos`), database rows (private records), and browser view models are kept apart, so changing one layer does not break the others.
+`TaskService` handles task changes. `TaskTransition` provides the shared rules for moving between statuses, and each action defines the rules specific to that move. The [UML diagrams](docs/UML.md) show how the classes fit together.
+
+**Try it on the board.** Create a 4-point task as leader and assign it to a member. As the member, accept it, start it, and request leader review. As leader, return it with a reason. Have the member request review again, then approve it and open **Completed points** to see the result.
 
 ## ‧₊˚ ┊ Project Structure
 
