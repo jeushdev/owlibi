@@ -70,6 +70,8 @@ Each assignee can accept for themselves, and only the project leader can approve
 
 Open a task in **Review** as the leader. **Return for changes** requires a reason and moves the task back to **In progress**. **Approve task** moves it to **Done** without asking for a reason. The service calls `requiresReason()` for both actions. Java runs the version for the selected action, so `Return` answers `true` and `Approve` answers `false`. [TaskService.java](server-api/src/main/java/dev/owlibi/tasks/TaskService.java#L334-L356) · [TaskTransition.java](server-api/src/main/java/dev/owlibi/tasks/TaskTransition.java#L95-L115)
 
+**Excel export example.** As the leader, open **Completed points**, click **Export professor report (.xlsx)**, and open the workbook. The **Member contributions** tab shows each member’s completed points. The **Activity history** tab shows actions such as approvals and returns. Both sheets start with the same shared `write()` method, which calls `writeRows()`. Java runs each sheet’s own version of `writeRows()`, so the same call produces a different table. [Shared method](server-api/src/main/java/dev/owlibi/reports/ReportSheet.java#L71-L100) · [Member contributions](server-api/src/main/java/dev/owlibi/reports/MemberContributionsSheet.java#L20-L28) · [Activity history](server-api/src/main/java/dev/owlibi/reports/ActivityHistorySheet.java#L17-L24)
+
 ### 🏗️ Overall OOP Design
 
 `TaskService` handles task changes. `TaskTransition` provides the shared rules for moving between statuses, and each action defines the rules specific to that move. The [UML diagrams](docs/UML.md) show how the classes fit together.
